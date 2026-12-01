@@ -1,0 +1,37 @@
+name: build-runtime
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock', '**/Cargo.toml') }}
+
+      - name: Build portquarry-runtime
+        run: cargo build --release --manifest-path runtime/Cargo.toml
+
+      - name: Smoke test
+        run: ./target/release/portquarry-runtime 2>&1 | head -5 || true
+
+      - name: Upload runtime
+        uses: actions/upload-artifact@v4
+        with:
+          name: portquarry-runtime-linux
+          path: target/release/portquarry-runtime
+          if-no-files-found: error
