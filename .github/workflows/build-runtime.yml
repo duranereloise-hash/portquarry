@@ -23,30 +23,44 @@ jobs:
             target
           key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock', '**/Cargo.toml') }}
 
-      - name: Build portquarry-runtime
-        run: cargo build --release --manifest-path runtime/Cargo.toml
+      - name: Build portquarry tools
+        run: |
+          cargo build --release --manifest-path runtime/Cargo.toml
+          cargo build --release --manifest-path mobile/Cargo.toml \
+            --bin install-ios-firmware --bin pack-ios-firmware
 
       # With --manifest-path cargo puts target/ next to the manifest, i.e. in
       # runtime/target, not the repository root.
-      - name: Locate the binary
+      - name: Locate the binaries
         run: |
           set -e
-          BIN=""
-          for candidate in runtime/target/release/portquarry-runtime target/release/portquarry-runtime; do
-            if [ -x "$candidate" ]; then BIN="$candidate"; break; fi
+          RT=""
+          INS=""
+          for d in runtime/target/release mobile/target/release target/release; do
+            [ -z "$RT" ] && [ -x "$d/portquarry-runtime" ] && RT="$d/portquarry-runtime"
+            [ -z "$INS" ] && [ -x "$d/install-ios-firmware" ] && INS="$d/install-ios-firmware"
           done
-          if [ -z "$BIN" ]; then
+          if [ -z "$RT" ]; then
             echo "::error::portquarry-runtime not found"
             find . -name 'portquarry-runtime' -type f 2>/dev/null || true
             exit 1
           fi
-          echo "found: $BIN"
-          "$BIN" 2>&1 | head -5 || true
-          echo "BIN=$BIN" >> "$GITHUB_ENV"
+          echo "runtime: $RT"
+          echo "installer: $INS"
+          "$RT" 2>&1 | head -3 || true
+          echo "RT=$RT" >> "$GITHUB_ENV"
+          echo "INS=$INS" >> "$GITHUB_ENV"
 
       - name: Upload runtime
         uses: actions/upload-artifact@v4
         with:
           name: portquarry-runtime-linux
-          path: ${{ env.BIN }}
+          path: ${{ env.RT }}
+          if-no-files-found: error
+
+      - name: Upload firmware installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: install-ios-firmware-linux
+          path: ${{ env.INS }}
           if-no-files-found: error
