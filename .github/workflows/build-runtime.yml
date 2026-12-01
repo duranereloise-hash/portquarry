@@ -26,12 +26,27 @@ jobs:
       - name: Build portquarry-runtime
         run: cargo build --release --manifest-path runtime/Cargo.toml
 
-      - name: Smoke test
-        run: ./target/release/portquarry-runtime 2>&1 | head -5 || true
+      # With --manifest-path cargo puts target/ next to the manifest, i.e. in
+      # runtime/target, not the repository root.
+      - name: Locate the binary
+        run: |
+          set -e
+          BIN=""
+          for candidate in runtime/target/release/portquarry-runtime target/release/portquarry-runtime; do
+            if [ -x "$candidate" ]; then BIN="$candidate"; break; fi
+          done
+          if [ -z "$BIN" ]; then
+            echo "::error::portquarry-runtime not found"
+            find . -name 'portquarry-runtime' -type f 2>/dev/null || true
+            exit 1
+          fi
+          echo "found: $BIN"
+          "$BIN" 2>&1 | head -5 || true
+          echo "BIN=$BIN" >> "$GITHUB_ENV"
 
       - name: Upload runtime
         uses: actions/upload-artifact@v4
         with:
           name: portquarry-runtime-linux
-          path: target/release/portquarry-runtime
+          path: ${{ env.BIN }}
           if-no-files-found: error
